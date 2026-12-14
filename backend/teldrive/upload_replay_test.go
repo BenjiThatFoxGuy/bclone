@@ -134,7 +134,7 @@ func TestCreateFileRequestsAsyncFinalization(t *testing.T) {
 func TestCreateFileSurfacesRejectedFinalization(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"file-id","name":"file.txt","type":"file","uploadState":"failed","message":"staged bytes unavailable"}`))
+		_, _ = w.Write([]byte(`{"id":"file-id","name":"file.txt","type":"file","uploadState":"failed"}`))
 	}))
 	defer srv.Close()
 
@@ -153,5 +153,5 @@ func TestCreateFileSurfacesRejectedFinalization(t *testing.T) {
 
 	err := o.createFile(ctx, src, info)
 	require.Error(t, err, "a failed async handoff must not be reported as a successful rclone transfer")
-	assert.Contains(t, err.Error(), "staged bytes unavailable")
+	assert.Contains(t, err.Error(), "upload finalization failed")
 }
