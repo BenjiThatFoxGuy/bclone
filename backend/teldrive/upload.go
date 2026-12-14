@@ -569,6 +569,9 @@ func (o *Object) createFile(ctx context.Context, src fs.ObjectInfo, uploadInfo *
 		Encrypted: uploadInfo.encryptFile,
 		ModTime:   src.ModTime(ctx).UTC(),
 	}
+	if uploadInfo.uploadID != "" && src.Size() > 0 && !uploadInfo.encryptFile {
+		payload.AsyncFinalize = true
+	}
 
 	var result api.CreateFileResponse
 	err := o.fs.pacer.Call(func() (bool, error) {
@@ -584,5 +587,14 @@ func (o *Object) createFile(ctx context.Context, src fs.ObjectInfo, uploadInfo *
 		return fmt.Errorf("create file %q failed: %w", uploadInfo.fileName, err)
 	}
 
-	return nil
+	switch result.UploadState {
+	case "", "accepted", "finalizing", "completed":
+		// An empty state is the legacy synchronous response. The other states
+		// mean BDrive has durably accepted the staged bytes and owns finalization.
+		return nil
+	case "failed":
+		return fmt.Errorf("create file %q failed: upload finalization failed", uploadInfo.fileName)
+	default:
+		return fmt.Errorf("create file %q failed: unknown upload state %q", uploadInfo.fileName, result.UploadState)
+	}
 }

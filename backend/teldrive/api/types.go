@@ -84,7 +84,8 @@ type CreateFileRequest struct {
 	Parts     []FilePart `json:"parts,omitempty"`
 	ParentId  string     `json:"parentId,omitempty"`
 	ModTime   time.Time  `json:"updatedAt"`
-	UploadId  string     `json:"uploadId"`
+	UploadId       string     `json:"uploadId"`
+	AsyncFinalize  bool       `json:"asyncFinalize,omitempty"`
 }
 
 type MoveFileRequest struct {
@@ -136,9 +137,10 @@ type CategorySize struct {
 // CreateFileResponse is the server's response to POST /api/files. Only the
 // fields bclone inspects are decoded; the rest is ignored.
 type CreateFileResponse struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	UploadState string `json:"uploadState,omitempty"`
 }
 
 type EventSource struct {
