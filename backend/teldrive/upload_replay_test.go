@@ -2,6 +2,7 @@ package teldrive
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -96,4 +97,61 @@ func TestPrepareUploadSessionIDIncludesModTime(t *testing.T) {
 	}
 	require.Len(t, paths, 2)
 	assert.NotEqual(t, paths[0], paths[1], "different modtimes must use different upload sessions")
+}
+
+func TestCreateFileRequestsAsyncFinalization(t *testing.T) {
+	var request map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/files" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode create request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"file-id","name":"file.txt","type":"file","uploadState":"accepted"}`))
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	f := &Fs{
+		root:         "",
+		name:         "test",
+		rootFolderID: "root-folder",
+		userId:       1,
+		srv:          rest.NewClient(fshttp.NewClient(ctx)).SetRoot(srv.URL),
+		pacer:        fs.NewPacer(ctx, pacer.NewDefault()),
+	}
+	o := &Object{fs: f, remote: "file.txt"}
+	src := object.NewStaticObjectInfo("file.txt", time.Now(), 4, true, nil, f)
+	info := &uploadInfo{uploadID: "stable-upload-id", fileName: "file.txt", dir: "root-folder", channelID: 1}
+
+	err := o.createFile(ctx, src, info)
+	require.NoError(t, err)
+	assert.Equal(t, true, request["asyncFinalize"], "unencrypted staged uploads should opt in to durable background finalization")
+}
+
+func TestCreateFileSurfacesRejectedFinalization(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"file-id","name":"file.txt","type":"file","uploadState":"failed"}`))
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	f := &Fs{
+		root:         "",
+		name:         "test",
+		rootFolderID: "root-folder",
+		userId:       1,
+		srv:          rest.NewClient(fshttp.NewClient(ctx)).SetRoot(srv.URL),
+		pacer:        fs.NewPacer(ctx, pacer.NewDefault()),
+	}
+	o := &Object{fs: f, remote: "file.txt"}
+	src := object.NewStaticObjectInfo("file.txt", time.Now(), 4, true, nil, f)
+	info := &uploadInfo{uploadID: "stable-upload-id", fileName: "file.txt", dir: "root-folder", channelID: 1}
+
+	err := o.createFile(ctx, src, info)
+	require.Error(t, err, "a failed async handoff must not be reported as a successful rclone transfer")
+	assert.Contains(t, err.Error(), "upload finalization failed")
 }
