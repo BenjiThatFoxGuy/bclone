@@ -236,8 +236,12 @@ jobs:
         shell: bash
         run: |
           unset HOMEBREW_NO_INSTALL_FROM_API
-          brew untap --force homebrew/core
-          brew untap --force homebrew/cask
+          taps="$(brew tap)"
+          for tap in homebrew/core homebrew/cask; do
+            if grep -Fxq "$tap" <<< "$taps"; then
+              brew untap --force "$tap"
+            fi
+          done
           brew update
           brew install --cask macfuse
           brew install git-annex git-annex-remote-rclone
@@ -331,8 +335,12 @@ jobs:
         shell: bash
         run: |
           unset HOMEBREW_NO_INSTALL_FROM_API
-          brew untap --force homebrew/core
-          brew untap --force homebrew/cask
+          taps="$(brew tap)"
+          for tap in homebrew/core homebrew/cask; do
+            if grep -Fxq "$tap" <<< "$taps"; then
+              brew untap --force "$tap"
+            fi
+          done
           brew update
           brew install --cask macfuse
           brew install git-annex git-annex-remote-rclone
