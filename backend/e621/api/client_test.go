@@ -44,6 +44,26 @@ func TestClientPostsSendsAuthAndParams(t *testing.T) {
 	assert.Equal(t, "deadbeef", posts[0].File.MD5)
 }
 
+func TestClientPostsAcceptsV2Response(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `[{"id":42,"created_at":"2026-12-18T11:05:36.621-05:00","updated_at":"2026-12-18T11:05:36.621-05:00","rating":"s","files":{"meta":{"md5":"deadbeef","ext":"jpg","size":123},"original":{"width":1300,"height":1638,"url":"https://static.example/deadbeef.jpg"}}}]`)
+	}))
+	defer srv.Close()
+
+	c := NewClient(context.Background(), srv.Client(), srv.URL, "tester", "key")
+	posts, err := c.Posts(context.Background(), "fav:me", 1, MaxPageSize)
+	require.NoError(t, err)
+	require.Len(t, posts, 1)
+	assert.Equal(t, int64(42), posts[0].ID)
+	assert.Equal(t, "deadbeef", posts[0].File.MD5)
+	assert.Equal(t, "jpg", posts[0].File.Ext)
+	assert.Equal(t, int64(123), posts[0].File.Size)
+	assert.Equal(t, 1300, posts[0].File.Width)
+	assert.Equal(t, 1638, posts[0].File.Height)
+	assert.Equal(t, "https://static.example/deadbeef.jpg", posts[0].File.URL)
+}
+
 func TestClientPostByMD5NotFound(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "md5:deadbeef", r.URL.Query().Get("tags"))
