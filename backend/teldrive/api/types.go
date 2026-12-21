@@ -35,6 +35,7 @@ type FileInfo struct {
 	ModTime          time.Time `json:"updatedAt"`
 	Hash             string    `json:"hash"`
 	ReferencedFileId string    `json:"referencedFileId,omitempty"`
+	UploadState      string    `json:"uploadState,omitempty"`
 }
 
 type Meta struct {
