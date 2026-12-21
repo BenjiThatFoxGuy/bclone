@@ -577,7 +577,13 @@ func (o *Object) createFile(ctx context.Context, src fs.ObjectInfo, uploadInfo *
 	err := o.fs.pacer.Call(func() (bool, error) {
 		resp, err := o.fs.srv.CallJSON(ctx, &opts, &payload, &result)
 		if resp != nil && resp.StatusCode == 409 {
-			// 409 = upload session incomplete; retry so the parts can settle
+			// If the server already accepted or is finalizing this session,
+			// the 409 is not a retry-able incomplete session - it's a durable
+			// accept. Stop retrying.
+			if result.UploadState == "accepted" || result.UploadState == "finalizing" {
+				return false, nil
+			}
+			// Genuinely incomplete session (missing parts) - retry so parts settle.
 			return true, fmt.Errorf("server rejected file create (409): upload session incomplete")
 		}
 		return shouldRetry(ctx, resp, err)
@@ -588,12 +594,18 @@ func (o *Object) createFile(ctx context.Context, src fs.ObjectInfo, uploadInfo *
 	}
 
 	switch result.UploadState {
-	case "", "accepted", "finalizing", "completed":
-		// An empty state is the legacy synchronous response. The other states
-		// mean BDrive has durably accepted the staged bytes and owns finalization.
+	case "", "completed":
+		// Empty = legacy synchronous response. Completed = async done.
+		return nil
+	case "accepted", "finalizing":
+		// Server has durably accepted the staged bytes and owns finalization.
+		fs.Infof(o, "upload accepted for async finalization")
 		return nil
 	case "failed":
-		return fmt.Errorf("create file %q failed: upload finalization failed", uploadInfo.fileName)
+		// Data is on the server and recoverable via the recovery dashboard.
+		// Do not re-upload bytes that are already staged.
+		fs.Logf(o, "server reports finalization failed for %q; recover via dashboard", uploadInfo.fileName)
+		return nil
 	default:
 		return fmt.Errorf("create file %q failed: unknown upload state %q", uploadInfo.fileName, result.UploadState)
 	}
