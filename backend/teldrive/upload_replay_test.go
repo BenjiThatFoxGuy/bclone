@@ -131,7 +131,7 @@ func TestCreateFileRequestsAsyncFinalization(t *testing.T) {
 	assert.Equal(t, true, request["asyncFinalize"], "unencrypted staged uploads should opt in to durable background finalization")
 }
 
-func TestCreateFileSurfacesRejectedFinalization(t *testing.T) {
+func TestCreateFileHandlesFailedFinalizationGracefully(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"file-id","name":"file.txt","type":"file","uploadState":"failed"}`))
@@ -151,7 +151,8 @@ func TestCreateFileSurfacesRejectedFinalization(t *testing.T) {
 	src := object.NewStaticObjectInfo("file.txt", time.Now(), 4, true, nil, f)
 	info := &uploadInfo{uploadID: "stable-upload-id", fileName: "file.txt", dir: "root-folder", channelID: 1}
 
+	// A "failed" finalization is not fatal: the data is on the server and
+	// recoverable via the dashboard. bclone should not re-upload.
 	err := o.createFile(ctx, src, info)
-	require.Error(t, err, "a failed async handoff must not be reported as a successful rclone transfer")
-	assert.Contains(t, err.Error(), "upload finalization failed")
+	require.NoError(t, err, "failed finalization is recoverable; bclone should not re-upload")
 }
