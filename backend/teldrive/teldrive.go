@@ -153,6 +153,24 @@ type Object struct {
 	mimeType         string
 	hash             string // BLAKE3 tree hash from server
 	referencedFileId string // canonical file ID if this is a deduplicated reference (BDrive)
+	generated        bool   // written by the server to carry a folder thumbnail (BDrive)
+}
+
+// Directory is a folder with a thumbnail, reported as metadata.
+type Directory struct {
+	*fs.Dir
+	metadata fs.Metadata
+}
+
+// Metadata returns metadata for a directory
+func (d *Directory) Metadata(ctx context.Context) (fs.Metadata, error) {
+	return d.metadata, nil
+}
+
+// ServerGenerated reports a file the server writes by itself, which sync must
+// not delete for being absent from the source.
+func (o *Object) ServerGenerated() bool {
+	return o.generated
 }
 
 // Name of the remote (as passed into NewFs)
@@ -275,6 +293,7 @@ func NewFs(ctx context.Context, name string, root string, config configmap.Mappe
 		ReadMimeType:            true,
 		ChunkWriterDoesntSeek:   true,
 		ReadMetadata:            true,
+		ReadDirMetadata:         true,
 	}).Fill(ctx, f)
 
 	client := fshttp.NewClient(ctx)
@@ -497,7 +516,14 @@ func (f *Fs) List(ctx context.Context, dir string) (entries fs.DirEntries, err e
 			f.dirCache.Put(remote, item.Id)
 			d := fs.NewDir(remote, item.ModTime).SetID(item.Id).SetParentID(item.ParentId).
 				SetSize(item.Size)
-			entries = append(entries, d)
+			if thumb := item.Thumbnail; thumb != nil {
+				entries = append(entries, &Directory{Dir: d, metadata: fs.Metadata{
+					"folder-thumbnail":    f.opt.Enc.ToStandardName(thumb.Name),
+					"folder-thumbnail-id": thumb.Id,
+				}})
+			} else {
+				entries = append(entries, d)
+			}
 		}
 		if item.Type == "file" {
 			o, err := f.newObjectWithInfo(ctx, remote, &item)
@@ -529,6 +555,7 @@ func (f *Fs) newObjectWithInfo(_ context.Context, remote string, info *api.FileI
 		mimeType:         info.MimeType,
 		hash:             info.Hash,
 		referencedFileId: info.ReferencedFileId,
+		generated:        info.Generated,
 	}
 	if info.Type == "folder" {
 		return o, fs.ErrorIsDir
@@ -1429,6 +1456,10 @@ func (o *Object) Metadata(ctx context.Context) (fs.Metadata, error) {
 
 // SetModTime sets the modification time of the local fs object
 func (o *Object) SetModTime(ctx context.Context, modTime time.Time) error {
+	// Touching a generated file would make the server treat it as the user's.
+	if o.generated {
+		return nil
+	}
 	updateInfo := &api.UpdateFileInformation{
 		ModTime: Ptr(modTime.UTC()),
 	}
@@ -1456,6 +1487,9 @@ var (
 	_ fs.Object          = (*Object)(nil)
 	_ fs.MimeTyper       = &Object{}
 	_ fs.Metadataer      = (*Object)(nil)
+	_ fs.ServerGenerater = (*Object)(nil)
+	_ fs.Directory       = (*Directory)(nil)
+	_ fs.Metadataer      = (*Directory)(nil)
 	_ fs.OpenChunkWriter = (*Fs)(nil)
 	_ fs.IDer            = (*Object)(nil)
 	_ fs.DirCacheFlusher = (*Fs)(nil)

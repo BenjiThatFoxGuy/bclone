@@ -203,6 +203,19 @@ type Metadataer interface {
 	Metadata(ctx context.Context) (Metadata, error)
 }
 
+// ServerGenerater is an optional interface for Object, for files a server
+// writes by itself. Such a file is read and copied like any other, but being
+// absent from the source is no reason for sync to delete it.
+type ServerGenerater interface {
+	ServerGenerated() bool
+}
+
+// IsServerGenerated reports whether the entry is one the server writes by itself
+func IsServerGenerated(entry DirEntry) bool {
+	generated, ok := entry.(ServerGenerater)
+	return ok && generated.ServerGenerated()
+}
+
 // SetMetadataer is an optional interface for DirEntry
 type SetMetadataer interface {
 	// SetMetadata sets metadata for an DirEntry

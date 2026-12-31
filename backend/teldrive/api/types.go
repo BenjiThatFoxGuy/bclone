@@ -36,6 +36,17 @@ type FileInfo struct {
 	Hash             string    `json:"hash"`
 	ReferencedFileId string    `json:"referencedFileId,omitempty"`
 	UploadState      string    `json:"uploadState,omitempty"`
+	// Generated marks a file the server writes to carry a folder thumbnail.
+	Generated bool `json:"generated,omitempty"`
+	// Thumbnail is the image shown for a folder.
+	Thumbnail *FolderThumbnail `json:"thumbnail,omitempty"`
+}
+
+// FolderThumbnail names the image a folder is shown with.
+type FolderThumbnail struct {
+	Id     string `json:"id"`
+	Name   string `json:"name"`
+	Custom bool   `json:"custom"`
 }
 
 type Meta struct {

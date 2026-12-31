@@ -79,7 +79,7 @@ func (c *checkMarch) reportFilename(filename string, out io.Writer, sigil rune) 
 func (c *checkMarch) DstOnly(dst fs.DirEntry) (recurse bool) {
 	switch dst.(type) {
 	case fs.Object:
-		if c.opt.OneWay {
+		if c.opt.OneWay || fs.IsServerGenerated(dst) {
 			return false
 		}
 		err := fmt.Errorf("file not in %v", c.opt.Fsrc)
