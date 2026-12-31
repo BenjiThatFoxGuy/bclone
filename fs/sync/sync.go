@@ -915,6 +915,10 @@ func (s *syncCopyMove) DstOnly(dst fs.DirEntry) (recurse bool) {
 	}
 	switch x := dst.(type) {
 	case fs.Object:
+		if fs.IsServerGenerated(x) {
+			fs.Debugf(x, "Not deleting: the server writes this file")
+			return false
+		}
 		s.logger(s.ctx, operations.MissingOnSrc, nil, x, nil)
 		switch s.deleteMode {
 		case fs.DeleteModeAfter:
