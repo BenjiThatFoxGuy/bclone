@@ -766,13 +766,14 @@ jobs:
             nightly)
               BASE_TAG="nightly"
               TAG_SUFFIX="nightly"
-              AMD64_ALIAS_TAGS="nightly"
+              ALIASES="amd64:nightly"
               ;;
             release)
               REF_TAG="${GITHUB_REF#refs/tags/}"
               BASE_TAG="${REF_TAG}"
               TAG_SUFFIX="${REF_TAG#v}"
-              AMD64_ALIAS_TAGS="${REF_TAG#v}"$'\n'"latest"
+              # The bare arch tags move with every release so they never go stale.
+              ALIASES="amd64:${REF_TAG#v} amd64:latest amd64:amd64 arm64:arm64"
               ;;
           esac
 
@@ -789,16 +790,15 @@ jobs:
                 PLUGIN_TAG="${PLUGIN_ARCH}-${TAG_SUFFIX}"
             done
 
-            while IFS= read -r PLUGIN_TAG; do
-              [ -n "${PLUGIN_TAG}" ] || continue
+            for ALIAS in ${ALIASES}; do
               make docker-plugin \
                 PLUGIN_USER="${plugin_user}" \
                 PLUGIN_IMAGE_NAME="${PLUGIN_IMAGE_NAME}" \
                 PLUGIN_BASE_IMAGE_NAME="${REPO}" \
                 PLUGIN_BASE_TAG="${BASE_TAG}" \
-                PLUGIN_ARCH="amd64" \
-                PLUGIN_TAG="${PLUGIN_TAG}"
-            done <<< "${AMD64_ALIAS_TAGS}"
+                PLUGIN_ARCH="${ALIAS%%:*}" \
+                PLUGIN_TAG="${ALIAS#*:}"
+            done
           }
 
           publish_plugin_set "ghcr.io/${GHCR_OWNER}"
